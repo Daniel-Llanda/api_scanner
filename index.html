@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Teachable Machine Debug</title>
+  <style>
+    body { font-family: system-ui, Arial; padding: 16px; text-align: center; }
+    #status { margin: 8px 0; color: #333; }
+    #webcam-container canvas { border: 2px solid #444; margin: 10px auto; }
+    #label-container > div { margin: 4px 0; }
+    .error { color: #b00020; }
+    .ok { color: #006400; }
+    #highestContainer {
+      margin-top: 20px;
+      font-size: 2rem;
+      font-weight: bold;
+      color: darkblue;
+    }
+  </style>
+</head>
+<body>
+  <h3>Teachable Machine Image Model</h3>
+  <div id="status">Status: <span id="statusText">idle</span></div>
+  <button id="startBtn">Start</button>
+    <div id="highestContainer">Detected: -</div>
+  <div id="webcam-container"></div>
+  <div id="label-container"></div>
+
+  <!-- Highest detected letter -->
+
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+  <script>
+    // const URL = "https://teachablemachine.withgoogle.com/models/-k3tpwMxb/"; 
+    // const URL = "https://teachablemachine.withgoogle.com/models/hE_QN1-8T/"; // another model
+    const URL = "https://teachablemachine.withgoogle.com/models/hE_QN1-8T/"; // replace with your model URL
+
+    let model, webcam, labelContainer, maxPredictions;
+    const statusText = document.getElementById('statusText');
+    const startBtn = document.getElementById('startBtn');
+    const highestContainer = document.getElementById("highestContainer");
+
+    startBtn.addEventListener('click', init);
+
+    function setStatus(text, cls) {
+      statusText.textContent = text;
+      statusText.className = cls || '';
+      console.log('[STATUS]', text);
+    }
+
+    async function init() {
+      setStatus('Starting...');
+      try {
+        const modelURL = URL + 'model.json';
+        const metadataURL = URL + 'metadata.json';
+        setStatus('Loading model...');
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+
+        setStatus('Setting up webcam...');
+        webcam = new tmImage.Webcam(320, 320, true);
+
+        try {
+          await webcam.setup({ facingMode: "user" });
+        } catch (camErr) {
+          console.error("Webcam error details:", camErr);
+          throw new Error("Webcam setup failed. " + camErr.message);
+        }
+
+        await webcam.play();
+        const container = document.getElementById('webcam-container');
+        container.innerHTML = '';
+        container.appendChild(webcam.canvas);
+
+        labelContainer = document.getElementById('label-container');
+        labelContainer.innerHTML = '';
+        for (let i = 0; i < maxPredictions; i++) {
+          const d = document.createElement('div');
+          d.textContent = '...';
+          labelContainer.appendChild(d);
+        }
+
+        setStatus('Running predictions', 'ok');
+        window.requestAnimationFrame(loop);
+
+        // Update detected letter every 1 second
+        setInterval(showHighestPrediction, 1000);
+
+      } catch (err) {
+        console.error(err);
+        setStatus('Error: ' + (err.message || err), 'error');
+        alert('Error: ' + (err.message || err) + '\nSee console for details.');
+      }
+    }
+
+    async function loop() {
+      webcam.update();
+      await predict();
+      window.requestAnimationFrame(loop);
+    }
+
+    let lastPredictions = [];
+
+    async function predict() {
+      if (!model) return;
+      const prediction = await model.predict(webcam.canvas);
+      lastPredictions = prediction;
+
+      // Show all probabilities
+      for (let i = 0; i < maxPredictions; i++) {
+        const classPrediction = prediction[i].className + ': ' + prediction[i].probability.toFixed(2);
+        labelContainer.childNodes[i].innerHTML = classPrediction;
+      }
+    }
+
+    function showHighestPrediction() {
+      if (!lastPredictions || lastPredictions.length === 0) return;
+
+      let highestProb = 0;
+      let highestClass = "";
+
+      for (let i = 0; i < lastPredictions.length; i++) {
+        if (lastPredictions[i].probability > highestProb) {
+          highestProb = lastPredictions[i].probability;
+          highestClass = lastPredictions[i].className;
+        }
+      }
+
+      if (highestClass) {
+        highestContainer.textContent = "Detected: " + highestClass;
+      }
+    }
+  </script>
+</body>
+</html>
